@@ -1,3 +1,7 @@
+<p align="right">
+  <b>🇰🇷 한국어</b> | <a href="./README.en.md">🇺🇸 English</a> | <a href="./README.ja.md">🇯🇵 日本語</a>
+</p>
+
 # AI 마스터가 진행하는 웹 기반 TRPG (Chronicle AI TRPG)
 
 > **"DB 데이터 - 프롬프트 피드백 순환 구조" 기반으로 플레이어의 선택과 AI 마스터의 서술·전투·인벤토리·몬스터 도감을 실시간 동기화하는 멀티 세션 웹 TRPG 엔진**

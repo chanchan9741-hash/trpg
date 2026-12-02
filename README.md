@@ -114,19 +114,23 @@ sequenceDiagram
 
 ---
 
-## 5. 핵심 트러블슈팅 (Troubleshooting)
+## 5. 핵심 문제 해결 경험 (STAR)
 
-1. **`400 Bad Request (Payload Too Large)` 및 토큰 초과 차단**
-   - **원인:** AI가 생성한 대용량 Base64 삽화 문자열이 대화 히스토리(`Buffer`)에 누적되어 LLM API로 재전송되면서 요청 한도를 초과함.
-   - **해결:** 히스토리 전달 직전 `data:image` 및 이미지 URL 데이터를 걸러내는 인터셉터 필터를 배치해 토큰 폭증과 API 오류를 원천 차단.
-2. **가변 도감(`bestiary`) · 인벤토리 Map 데이터 유실 방지**
-   - **원인:** JavaScript `Map` 객체 상태로 DB에 반영 시 변경 감지가 누락되거나 직렬화가 깨지는 동기화 버그 발생.
-   - **해결:** 영구 저장 직전 `Object.fromEntries(...)` 기반 JSON 오브젝트 변환 패킹 함수를 적용해 Firestore 동기화 안정성 확보.
-3. **새로고침 시 오프닝 서술 무한 증식 방지**
-   - **원인:** 브라우저 새로고침마다 초기 공백 상태를 오인해 오프닝 `start()` 프롬프트가 중복 실행됨.
-   - **해결:** 기존 대화 로그 건수를 검증해 최초 진입 시에만 오프닝 트리거를 실행하도록 스코프 분리.
-4. **변수 중복 선언 및 비동기 타이밍 오류 통합 정리**
-   - **해결:** 시나리오 ID 스코프를 전역 상태로 정리하고, `await response.json()` 완료 보장 이후에만 상태/이미지 디코딩을 수행하도록 파이프라인 단일화.
+### 사례 1. 멀티모달 Base64 삽화 누적에 따른 `400 Payload Too Large` 및 토큰 폭증 차단
+- **S (Situation · 상황):** AI 마스터와의 대화 중 생성된 대용량 삽화의 `Base64` 문자열이 이전 대화 히스토리(`Buffer`)에 그대로 누적되어 LLM API로 반복 재전송되면서, API 토큰 한도 및 요청 용량 제한 초과(`400 Bad Request`)로 게임 진행이 멈추는 장애가 발생했습니다.
+- **T (Task · 과제):** 인게임 채팅 및 갤러리에서는 삽화를 정상 렌더링하면서, LLM API 호출 시 불필요한 이미지 바이너리 문자열이 컨텍스트에 실려 나가지 않도록 전송 파이프라인을 제어해야 했습니다.
+- **A (Action · 행동):**
+  - [server.js](server.js)에서 AI에게 최근 대화 이력을 구성해 전달하기 전 배열을 순회하며 `startsWith('data:image')` 및 `startsWith('http')` 이미지 데이터를 히스토리 빌더에서 강제 제외(`Skip`)하는 인터셉터 필터를 배치했습니다.
+  - 동시에 [db.js](db.js)에 클라우드 이미지 저장·조회·시나리오 삭제 시 일괄 삭제(`saveCloudImage`, `getCloudImage`, `deleteCloudScenarioImages`)를 분리하고 `Sharp`로 이미지를 최적화했습니다.
+- **R (Result · 결과):** 대용량 삽화 생성 이후에도 대화 히스토리 페이로드 폭증과 `400 Bad Request` 장애를 원천 차단해 장시간 멀티 턴 AI TRPG 세션을 안정적으로 유지할 수 있게 되었습니다.
+
+### 사례 2. 가변 TRPG 상태(`Map`) 유실 방지 및 무상태(Stateless) 배포 환경 영속화
+- **S (Situation · 상황):** 플레이어 인벤토리·몬스터 도감(`bestiary`)처럼 동적으로 키가 늘어나는 `Map` 상태가 DB 업데이트 과정에서 누락되거나, 새로고침(F5) 시 오프닝 서술이 중복 생성되고, Render 같은 무상태 클라우드 서버에서 로컬 파일/키 관리가 까다로운 문제가 있었습니다.
+- **T (Task · 과제):** 동적 게임 상태의 무결성을 보장하면서 새로고침 중복 서술을 막고, Render 배포 환경에서도 안전하게 상태를 영속화할 수 있어야 했습니다.
+- **A (Action · 행동):**
+  - 영구 저장 직전 `Object.fromEntries(...)` 기반 JSON 호환 객체 직렬화 패킹을 적용하고, 대화 로그 개수를 검증해 최초 진입 시에만 오프닝 서술이 실행되도록 클라이언트·서버 스코프를 통합 정리했습니다.
+  - [db.js](db.js)가 로컬 `serviceAccountKey.json`, `/etc/secrets/serviceAccountKey.json`, `FIREBASE_SERVICE_ACCOUNT`, 개별 환경변수(`FIREBASE_PROJECT_ID`/`CLIENT_EMAIL`/`PRIVATE_KEY`) 4가지 방식을 모두 지원하도록 구현해 Cloud Firestore 영속화를 구성했습니다.
+- **R (Result · 결과):** 새로고침 이후에도 인벤토리·도감·서술 로그가 정확히 복원되며, 실제 Render 라이브 서비스([https://trpg-3yyp.onrender.com/](https://trpg-3yyp.onrender.com/))로 배포·운영 가능한 상태를 달성했습니다.
 
 ---
 
